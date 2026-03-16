@@ -1,145 +1,108 @@
-# Lex Noise Simulation PoC
+# Noisy Caller PoC
 
-## Problem
+Improves IVR intent recognition accuracy in noisy caller environments by routing audio through Amazon Transcribe Streaming before Lex NLU, rather than relying on Lex's built-in speech-to-text.
 
-When callers reach an Amazon Connect contact flow backed by Amazon Lex, background noise on the caller's end (traffic, music, crowds) degrades Lex's built-in speech-to-text accuracy. The bot mis-transcribes utterances, matches wrong intents, or falls back repeatedly — leading to frustrated callers and unnecessary agent transfers.
+## Repository Structure
 
-Lex V2's `RecognizeUtterance` API does its own STT internally and provides no hooks for noise filtering before transcription. Lowering the NLU confidence threshold helps marginally but doesn't fix the root cause.
+```
+modules/transcribe-pipeline/   # Reusable module — add Transcribe-enhanced processing to your existing Connect + Lex setup
+demo/                          # Full PoC — creates Connect, Lex bot, contact flow, and phone number from scratch
+```
 
-## Solution
+## Transcribe Pipeline Module
 
-This project deploys a Lex V2 bot with a Lambda fulfillment backend and provides a test harness that compares two audio processing paths side-by-side:
+The module deploys everything needed to add Transcribe-enhanced intent recognition to an **existing** Amazon Connect instance and Lex V2 bot:
 
-| | Path A — Direct Audio | Path B — Transcribe Pre-processor |
-|---|---|---|
-| **Flow** | Mic -> 8kHz PCM -> Lex `RecognizeUtterance` | Mic -> 16kHz PCM -> Amazon Transcribe Streaming -> text -> Lex `RecognizeText` |
-| **STT Engine** | Lex built-in | Amazon Transcribe |
-| **Noise Handling** | Limited | Better — Transcribe is tuned for noisy telephony audio |
-| **Latency** | Single hop | Two hops (~200-500ms added for Transcribe) |
-| **Connect Integration** | Native | Caller -> Connect -> Kinesis Video Stream -> Lambda -> Transcribe -> Lex |
+- KVS media streaming configuration on the Connect instance
+- Stream processor Lambda (KVS → Transcribe Streaming → Lex RecognizeText)
+- Lambda layer with the `amazon-transcribe` SDK
+- IAM role with least-privilege permissions
+- CloudWatch log group and metric filters
 
-Path B consistently produces better transcription accuracy in noisy environments because Amazon Transcribe's models are specifically trained on telephony audio with background noise.
+### Usage
+
+```hcl
+module "transcribe_pipeline" {
+  source = "git@github.com:your-org/terraform-module-lexbot-noisy-caller-poc.git//modules/transcribe-pipeline"
+
+  project_name         = "my-contact-center"
+  connect_instance_id  = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+  connect_instance_arn = "arn:aws:connect:us-east-1:123456789012:instance/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+  lex_bot_id           = "XXXXXXXXXX"
+  lex_bot_alias_id     = "YYYYYYYYYY"
+}
+```
+
+Then reference `module.transcribe_pipeline.stream_processor_lambda_arn` in your Connect contact flow's `InvokeLambdaFunction` action.
+
+### Requirements
+
+| Name | Version |
+|------|---------|
+| terraform | >= 1.5 |
+| aws | >= 5.34 |
+
+No `awscc` provider needed — the module uses only the `aws` provider.
+
+### Inputs
+
+| Name | Description | Default |
+|------|-------------|---------|
+| `project_name` | Name prefix for all resources | — (required) |
+| `environment` | Deployment environment | `dev` |
+| `connect_instance_id` | Existing Connect instance ID | — (required) |
+| `connect_instance_arn` | Existing Connect instance ARN | — (required) |
+| `lex_bot_id` | Existing Lex V2 bot ID | — (required) |
+| `lex_bot_alias_id` | Existing Lex V2 bot alias ID | — (required) |
+| `lex_locale_id` | Lex locale | `en_US` |
+| `kvs_retention_hours` | KVS stream retention | `1` |
+| `stream_processor_lambda_timeout` | Lambda timeout (Connect hard limit is 8s) | `8` |
+| `stream_processor_lambda_memory` | Lambda memory (MB) | `512` |
+| `log_retention_days` | CloudWatch log retention | `30` |
+| `tags` | Tags for all taggable resources | `{}` |
+
+### Outputs
+
+| Name | Description |
+|------|-------------|
+| `stream_processor_lambda_arn` | Lambda ARN for use in Connect contact flow |
+| `stream_processor_lambda_name` | Lambda function name |
+| `stream_processor_log_group` | CloudWatch log group name |
+
+### How it works
+
+1. Connect enables KVS media streaming, capturing caller audio
+2. Connect invokes the stream processor Lambda (8s timeout)
+3. Lambda reads the last 7 seconds of audio from KVS via `GetMedia`
+4. Lambda parses the MKV container and extracts PCM from the customer audio track
+5. PCM is streamed to Amazon Transcribe Streaming for high-accuracy transcription
+6. The transcript is sent to Lex `RecognizeText` for intent matching
+7. The matched intent and response are returned to Connect
+
+## Demo
+
+The `demo/` directory deploys a complete end-to-end PoC with an A/B comparison:
+
+- **Path A** — Direct Lex (built-in STT + NLU)
+- **Path B** — Transcribe-enhanced (uses the module above)
+- DTMF menu to switch between paths
+- CloudWatch dashboard comparing fallback rates
+
+See `demo/` for deployment instructions.
+
+## Deliverables
+
+- **[Architecture Diagram](architecture.drawio)** — Open in [draw.io](https://app.diagrams.net/) for the full AWS architecture
+- **[Client Presentation](presentation.html)** — Open in any browser; covers the problem, solution, and architecture (use arrow keys to navigate)
 
 ## Architecture
 
 ```
-terraform/
-  main.tf           # AWS + AWSCC providers
-  variables.tf      # Configurable thresholds, names, region
-  iam.tf            # Lex service role, Lambda execution role
-  lex.tf            # Bot, locale, intents, slots, build/deploy
-  lambda.tf         # Fulfillment function + Lex invoke permission
-  cloudwatch.tf     # Log groups, metric filters, dashboard
-  s3.tf             # Audio/text log bucket with lifecycle
-  outputs.tf        # Bot ID, alias ID, Lambda name, bucket
-  lambda/fulfillment/
-    handler.py      # Lambda handler (DialogCodeHook + FulfillmentCodeHook)
-
-record_and_send.py  # A/B comparison test script
+Caller -> Connect -> DTMF Menu
+  "1" -> Lex V2 (built-in STT + NLU) -> fulfillment Lambda -> response
+  "2" -> KVS media streaming -> stream-processor Lambda
+           -> KVS GetMedia (customer track only)
+           -> Transcribe Streaming
+           -> Lex RecognizeText
+           -> response played back to caller
 ```
-
-### Bot Design
-
-- **GreetingIntent** — "hello", "hi", "good morning", etc.
-- **AccountLookup** — Collects AccountNumber (required, 6-10 digits), IssueType (billing/technical/general), CallerName (optional)
-- **TransferToAgent** — "talk to a person", "agent", "representative"
-- **EndCallIntent** — "goodbye", "bye", "I'm done"
-- **FallbackIntent** — After 2 consecutive fallbacks, auto-transfers to agent
-
-The Lambda handler validates slots during `DialogCodeHook` (AccountLookup only) and returns final responses during `FulfillmentCodeHook`. All other intents delegate back to Lex during dialog and close with a message on fulfillment.
-
-## Prerequisites
-
-- Terraform >= 1.5
-- AWS CLI configured with credentials that can manage Lex, Lambda, IAM, S3, CloudWatch
-- Python 3.10+
-- A working microphone (for the test script)
-
-## Deploy
-
-```bash
-cd terraform
-terraform init
-terraform apply
-```
-
-**Important notes:**
-
-- The `awscc` provider is required because the AWS provider doesn't support Lex V2 bot aliases.
-- Slot priorities and locale builds are handled via `null_resource` + `local-exec` (Terraform doesn't support these natively for Lex V2).
-- The NLU confidence threshold defaults to **0.40** (Lex default is 0.75). Lower values make the bot more tolerant of noisy/garbled input.
-
-After apply, note the outputs:
-```
-bot_id           = "..."
-bot_alias_id     = "..."
-locale_id        = "en_US"
-lambda_function_name = "noise-sim-fulfillment"
-s3_log_bucket    = "lex-noise-sim-logs-..."
-```
-
-## Test
-
-### Quick text test (no audio)
-
-```bash
-aws lexv2-runtime recognize-text \
-  --bot-id $(terraform -chdir=terraform output -raw bot_id) \
-  --bot-alias-id $(terraform -chdir=terraform output -raw bot_alias_id) \
-  --locale-id en_US \
-  --session-id test-001 \
-  --text "hello" \
-  --region us-east-1
-```
-
-### A/B audio comparison
-
-```bash
-python3 -m venv venv
-source venv/bin/activate
-pip install boto3 pyaudio numpy scipy amazon-transcribe
-
-# Bot config is read automatically from terraform output
-python3 record_and_send.py
-```
-
-Commands in the test script:
-- **Enter** — Record audio and run both paths
-- **a** — Path A only (direct audio to Lex)
-- **b** — Path B only (Transcribe -> Lex text)
-- **n** — Start new sessions
-- **q** — Quit
-
-The script records 5 seconds of audio, prints mic diagnostics (peak amplitude, RMS, silence detection), and shows the results from each path including intent, confidence score, bot response, and latency.
-
-### What to test
-
-1. **Quiet room** — Say "hello" or "I need help with my account". Both paths should work well.
-2. **Music playing** — Play music near the mic while speaking. Path B should maintain accuracy while Path A degrades.
-3. **Crowd noise** — Simulate a noisy environment. Watch how fallback counts and agent transfers differ between paths.
-4. **Slot filling** — Try the AccountLookup flow ("I need help with my account" -> provide account number -> select issue type). Noise impacts slot capture especially hard.
-
-## Connect Integration (Production Path)
-
-In a production Amazon Connect deployment, Path B would be implemented as:
-
-```
-Caller -> Connect -> Kinesis Video Stream -> Lambda (real-time) -> Transcribe Streaming -> Lex RecognizeText
-```
-
-The Connect contact flow would invoke a Lambda function that:
-1. Reads the caller's audio from the Kinesis Video Stream
-2. Streams it to Amazon Transcribe
-3. Sends the resulting text to Lex via `RecognizeText`
-4. Returns the Lex response back to the contact flow
-
-This adds approximately 200-500ms of latency per turn compared to Lex's native audio handling, but dramatically improves accuracy in noisy caller environments.
-
-## Monitoring
-
-A CloudWatch dashboard (`noise-sim-dev`) tracks:
-- **FallbackCount** — Unrecognized utterances
-- **AgentTransferCount** — Escalations to human agents
-- **RetryCount** — Slot validation retries
-
-Audio logs are stored in S3 (30 days -> Standard-IA, 90 days -> deleted). Text conversation logs go to CloudWatch Logs with 30-day retention.

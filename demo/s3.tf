@@ -3,11 +3,8 @@ resource "random_pet" "bucket_name" {
 }
 
 resource "aws_s3_bucket" "log_bucket" {
-  bucket = var.s3_log_bucket_name == "" ? "lex-noise-sim-logs-${random_pet.bucket_name.id}" : var.s3_log_bucket_name
-  tags = {
-    Name        = "${var.project_name}-log-bucket"
-    Environment = var.environment
-  }
+  bucket = var.s3_log_bucket_name == "" ? "lex-${var.project_name}-logs-${random_pet.bucket_name.id}" : var.s3_log_bucket_name
+  tags   = merge(var.tags, { Name = "${var.project_name}-log-bucket", Environment = var.environment })
 }
 
 resource "aws_s3_bucket_versioning" "log_bucket_versioning" {
@@ -35,10 +32,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "log_bucket_lifecycle" {
   rule {
     id     = "default"
     status = "Enabled"
-    transition {
-      days          = 30
-      storage_class = "STANDARD_IA"
-    }
+    transition { days = 30, storage_class = "STANDARD_IA" }
     expiration { days = 90 }
   }
 }
