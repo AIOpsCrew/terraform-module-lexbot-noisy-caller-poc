@@ -489,8 +489,8 @@
       <p>Amazon Lex's built-in speech-to-text is designed for general use. It processes audio and NLU in a single coupled step, offering no opportunity to pre-process or enhance the audio before intent classification.</p>
     </div>
     <div class="problem-card">
-      <h3>No Data to Compare</h3>
-      <p>Without a controlled A/B testing environment, there is no way to quantify how much accuracy could be gained by using a higher-fidelity transcription service before NLU processing.</p>
+      <h3>Hard to Test</h3>
+      <p>Real-world caller environments &mdash; cars, warehouses, retail floors, outdoor job sites &mdash; are difficult to replicate in a lab. Without infrastructure to test against live noisy conditions, accuracy issues only surface in production.</p>
     </div>
   </div>
 </div>
@@ -525,7 +525,7 @@
     <div class="flow-step">
       <div class="step-icon">&#129504;</div>
       <h4>Lex NLU (Text)</h4>
-      <p>Clean transcript sent to Lex RecognizeText API for intent matching</p>
+      <p>Lex receives clean text rather than an audio input</p>
     </div>
     <div class="flow-arrow">&#8594;</div>
     <div class="flow-step">

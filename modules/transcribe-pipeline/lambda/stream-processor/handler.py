@@ -98,7 +98,7 @@ def _get_audio_from_kvs(stream_arn):
     """
     from datetime import datetime, timezone, timedelta
 
-    lookback_seconds = 7
+    lookback_seconds = int(os.environ.get("KVS_LOOKBACK_SECONDS", "5"))
     read_from = datetime.now(tz=timezone.utc) - timedelta(seconds=lookback_seconds)
     logger.info("KVS reading from: %s (now - %ds)", read_from.isoformat(), lookback_seconds)
 
@@ -123,8 +123,8 @@ def _get_audio_from_kvs(stream_arn):
     payload_stream = media_response["Payload"]
     chunks = []
     total_bytes = 0
-    deadline = time.time() + 4.0
-    max_bytes = 200000
+    deadline = time.time() + float(os.environ.get("KVS_READ_DEADLINE", "2.0"))
+    max_bytes = int(os.environ.get("KVS_MAX_PAYLOAD_BYTES", "120000"))
 
     while time.time() < deadline:
         chunk = payload_stream.read(32768)

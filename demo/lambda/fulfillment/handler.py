@@ -12,6 +12,8 @@ INTENT_RESPONSES = {
     "CustomerServiceIntent": "I heard you say you want Customer Service.",
     "PartsDepartmentIntent": "I heard you say you want the Parts Department.",
     "MyAccountIntent": "I heard you say you want My Account.",
+    "MaintenanceIntent": "I heard you say you want Maintenance.",
+    "LeaseInformationIntent": "I heard you say you want Lease Information.",
 }
 
 

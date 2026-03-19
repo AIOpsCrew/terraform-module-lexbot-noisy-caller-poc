@@ -32,6 +32,28 @@ resource "aws_connect_contact_flow" "noisy_caller_poc" {
   content = jsonencode({
     Version     = "2019-10-30"
     StartAction = "play-welcome"
+    Metadata = {
+      entryPointPosition = { x = 20, y = 120 }
+      ActionMetadata = {
+        "play-welcome"            = { position = { x = 200, y = 120 } }
+        "dtmf-menu"               = { position = { x = 480, y = 120 } }
+        "get-customer-input"      = { position = { x = 480, y = -120 } }
+        "start-media-streaming"   = { position = { x = 800, y = 120 } }
+        "path-b-prompt"           = { position = { x = 1080, y = 120 } }
+        "path-b-capture-input"    = { position = { x = 1360, y = 120 } }
+        "invoke-stream-processor" = { position = { x = 1640, y = 120 } }
+        "path-b-error"            = { position = { x = 1640, y = -120 } }
+        "stop-media-on-error"     = { position = { x = 1360, y = -120 } }
+        "play-path-b-response"    = { position = { x = 1640, y = 400 } }
+        "path-b-continue-menu"    = { position = { x = 1360, y = 400 } }
+        "stop-media-for-restart"  = { position = { x = 1080, y = 400 } }
+        "restart-media-streaming" = { position = { x = 1080, y = 260 } }
+        "stop-media-streaming"    = { position = { x = 800, y = 400 } }
+        "goodbye-prompt"          = { position = { x = 480, y = 400 } }
+        "error-prompt"            = { position = { x = 200, y = 400 } }
+        "disconnect"              = { position = { x = 200, y = 600 } }
+      }
+    }
     Actions = [
       {
         Identifier = "play-welcome"
@@ -103,7 +125,7 @@ resource "aws_connect_contact_flow" "noisy_caller_poc" {
       {
         Identifier = "path-b-capture-input"
         Type       = "GetParticipantInput"
-        Parameters = { Text = "I'm listening. Please speak now.", InputTimeLimitSeconds = "6", StoreInput = "False" }
+        Parameters = { Text = "I'm listening. Please speak now.", InputTimeLimitSeconds = "7", StoreInput = "False" }
         Transitions = {
           NextAction = "invoke-stream-processor"
           Errors = [
@@ -133,7 +155,7 @@ resource "aws_connect_contact_flow" "noisy_caller_poc" {
         Transitions = {
           NextAction = "goodbye-prompt"
           Conditions = [
-            { NextAction = "path-b-prompt", Condition = { Operator = "Equals", Operands = ["1"] } },
+            { NextAction = "stop-media-for-restart", Condition = { Operator = "Equals", Operands = ["1"] } },
             { NextAction = "stop-media-streaming", Condition = { Operator = "Equals", Operands = ["2"] } }
           ]
           Errors = [
@@ -142,6 +164,22 @@ resource "aws_connect_contact_flow" "noisy_caller_poc" {
             { NextAction = "stop-media-streaming", ErrorType = "NoMatchingCondition" }
           ]
         }
+      },
+      {
+        Identifier = "stop-media-for-restart"
+        Type       = "UpdateContactMediaStreamingBehavior"
+        Parameters = { MediaStreamingState = "Disabled", MediaStreamType = "Audio", Participants = [{ ParticipantType = "Customer", MediaDirections = ["From", "To"] }] }
+        Transitions = { NextAction = "restart-media-streaming", Errors = [{ NextAction = "error-prompt", ErrorType = "NoMatchingError" }], Conditions = [] }
+      },
+      {
+        Identifier = "restart-media-streaming"
+        Type       = "UpdateContactMediaStreamingBehavior"
+        Parameters = {
+          MediaStreamingState = "Enabled"
+          MediaStreamType     = "Audio"
+          Participants        = [{ ParticipantType = "Customer", MediaDirections = ["From", "To"] }]
+        }
+        Transitions = { NextAction = "path-b-prompt", Errors = [{ NextAction = "error-prompt", ErrorType = "NoMatchingError" }], Conditions = [] }
       },
       {
         Identifier = "stop-media-streaming"

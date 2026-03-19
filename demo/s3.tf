@@ -32,7 +32,10 @@ resource "aws_s3_bucket_lifecycle_configuration" "log_bucket_lifecycle" {
   rule {
     id     = "default"
     status = "Enabled"
-    transition { days = 30, storage_class = "STANDARD_IA" }
+    transition {
+      days          = 30
+      storage_class = "STANDARD_IA"
+    }
     expiration { days = 90 }
   }
 }

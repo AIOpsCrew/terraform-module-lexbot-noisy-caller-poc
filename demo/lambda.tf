@@ -10,7 +10,7 @@ resource "aws_lambda_function" "fulfillment" {
   function_name    = "${var.project_name}-fulfillment"
   role             = aws_iam_role.lambda_execution_role.arn
   handler          = "handler.handler"
-  runtime          = "python3.12"
+  runtime          = "python3.11"
   timeout          = var.fulfillment_lambda_timeout
   memory_size      = var.fulfillment_lambda_memory
 

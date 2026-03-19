@@ -47,7 +47,7 @@ resource "null_resource" "stream_processor_layer_build" {
 resource "aws_lambda_layer_version" "transcribe_sdk" {
   filename            = "${path.module}/lambda/stream-processor-layer.zip"
   layer_name          = "${var.project_name}-transcribe-sdk"
-  compatible_runtimes = ["python3.12"]
+  compatible_runtimes = ["python3.11"]
   description         = "amazon-transcribe + awscrt for streaming transcription"
   depends_on          = [null_resource.stream_processor_layer_build]
 }
@@ -67,17 +67,20 @@ resource "aws_lambda_function" "stream_processor" {
   function_name    = "${var.project_name}-stream-processor"
   role             = aws_iam_role.stream_processor_role.arn
   handler          = "handler.handler"
-  runtime          = "python3.12"
+  runtime          = "python3.11"
   timeout          = var.stream_processor_lambda_timeout
   memory_size      = var.stream_processor_lambda_memory
   layers           = [aws_lambda_layer_version.transcribe_sdk.arn]
 
   environment {
     variables = {
-      LEX_BOT_ID       = var.lex_bot_id
-      LEX_BOT_ALIAS_ID = var.lex_bot_alias_id
-      LEX_LOCALE_ID    = var.lex_locale_id
-      LOG_LEVEL        = "INFO"
+      LEX_BOT_ID             = var.lex_bot_id
+      LEX_BOT_ALIAS_ID       = var.lex_bot_alias_id
+      LEX_LOCALE_ID          = var.lex_locale_id
+      KVS_LOOKBACK_SECONDS   = tostring(var.kvs_lookback_seconds)
+      KVS_READ_DEADLINE      = tostring(var.kvs_read_deadline_seconds)
+      KVS_MAX_PAYLOAD_BYTES  = tostring(var.kvs_max_payload_bytes)
+      LOG_LEVEL              = "INFO"
     }
   }
 }

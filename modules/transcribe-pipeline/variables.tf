@@ -59,6 +59,24 @@ variable "log_retention_days" {
   default     = 30
 }
 
+variable "kvs_lookback_seconds" {
+  description = "How far back (in seconds) to read audio from KVS. Longer = more speech captured, but more data to process."
+  type        = number
+  default     = 5
+}
+
+variable "kvs_read_deadline_seconds" {
+  description = "Max seconds the Lambda spends reading from KVS before moving to transcription. Must leave enough time for Transcribe + Lex within the 8s Connect limit."
+  type        = number
+  default     = 2.0
+}
+
+variable "kvs_max_payload_bytes" {
+  description = "Max bytes of MKV payload to read from KVS. At 8kHz/16-bit mono, 120000 bytes yields roughly 3-4 seconds of customer audio."
+  type        = number
+  default     = 120000
+}
+
 variable "tags" {
   description = "Tags to apply to all taggable resources"
   type        = map(string)

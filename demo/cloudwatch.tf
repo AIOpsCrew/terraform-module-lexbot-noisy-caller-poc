@@ -14,21 +14,33 @@ resource "aws_cloudwatch_log_metric_filter" "fallback_count" {
   name           = "${var.project_name}-FallbackCount"
   pattern        = "{ $.intentName = \"FallbackIntent\" }"
   log_group_name = aws_cloudwatch_log_group.lambda_log_group.name
-  metric_transformation { name = "FallbackCount", namespace = "LexNoiseSim", value = "1" }
+  metric_transformation {
+    name      = "FallbackCount"
+    namespace = "LexNoiseSim"
+    value     = "1"
+  }
 }
 
 resource "aws_cloudwatch_log_metric_filter" "path_b_intent_match" {
   name           = "${var.project_name}-PathB-IntentMatch"
   pattern        = "{ $.path = \"B\" && $.intentName != \"FallbackIntent\" }"
   log_group_name = module.transcribe_pipeline.stream_processor_log_group
-  metric_transformation { name = "PathBIntentMatch", namespace = "NoisyCallerPoC", value = "1" }
+  metric_transformation {
+    name      = "PathBIntentMatch"
+    namespace = "NoisyCallerPoC"
+    value     = "1"
+  }
 }
 
 resource "aws_cloudwatch_log_metric_filter" "path_b_fallback" {
   name           = "${var.project_name}-PathB-Fallback"
   pattern        = "{ $.path = \"B\" && $.intentName = \"FallbackIntent\" }"
   log_group_name = module.transcribe_pipeline.stream_processor_log_group
-  metric_transformation { name = "PathBFallback", namespace = "NoisyCallerPoC", value = "1" }
+  metric_transformation {
+    name      = "PathBFallback"
+    namespace = "NoisyCallerPoC"
+    value     = "1"
+  }
 }
 
 resource "aws_cloudwatch_dashboard" "comparison" {

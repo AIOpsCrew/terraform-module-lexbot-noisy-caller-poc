@@ -57,6 +57,7 @@ resource "aws_lexv2models_intent" "customer_service_intent" {
   sample_utterance { utterance = "I need assistance" }
   sample_utterance { utterance = "support" }
   sample_utterance { utterance = "I have a complaint" }
+  sample_utterance { utterance = "representative" }
 
   fulfillment_code_hook { enabled = true }
   depends_on = [aws_lexv2models_bot_locale.en_us]
@@ -104,40 +105,62 @@ resource "aws_lexv2models_intent" "my_account_intent" {
   depends_on = [aws_lexv2models_bot_locale.en_us]
 }
 
-# --- Build & Deploy ---
+resource "aws_lexv2models_intent" "maintenance_intent" {
+  bot_id      = aws_lexv2models_bot.noise_sim_bot.id
+  bot_version = "DRAFT"
+  locale_id   = "en_US"
+  name        = "MaintenanceIntent"
 
-resource "null_resource" "build_bot_locale" {
-  triggers = {
-    sales            = aws_lexv2models_intent.sales_intent.id
-    customer_service = aws_lexv2models_intent.customer_service_intent.id
-    parts_department = aws_lexv2models_intent.parts_department_intent.id
-    my_account       = aws_lexv2models_intent.my_account_intent.id
-  }
+  sample_utterance { utterance = "maintenance" }
+  sample_utterance { utterance = "maintenance department" }
+  sample_utterance { utterance = "I want the maintenance department" }
+  sample_utterance { utterance = "I need maintenance" }
+  sample_utterance { utterance = "schedule maintenance" }
+  sample_utterance { utterance = "repair" }
+  sample_utterance { utterance = "I need a repair" }
+  sample_utterance { utterance = "something needs fixing" }
+  sample_utterance { utterance = "fix something" }
+  sample_utterance { utterance = "maintenance request" }
+  sample_utterance { utterance = "maintenance ticket" }
+  sample_utterance { utterance = "I want to create a maintenance ticket" }
+  sample_utterance { utterance = "create a maintenance ticket" }
+  sample_utterance { utterance = "submit a maintenance request" }
 
-  provisioner "local-exec" {
-    command = <<-EOT
-      aws lexv2-models build-bot-locale \
-        --bot-id ${aws_lexv2models_bot.noise_sim_bot.id} \
-        --bot-version DRAFT \
-        --locale-id en_US \
-        --region ${data.aws_region.current.name}
-
-      echo "Waiting for locale build..."
-      while true; do
-        STATUS=$(aws lexv2-models describe-bot-locale \
-          --bot-id ${aws_lexv2models_bot.noise_sim_bot.id} \
-          --bot-version DRAFT \
-          --locale-id en_US \
-          --region ${data.aws_region.current.name} \
-          --query 'botLocaleStatus' --output text)
-        echo "  Status: $STATUS"
-        if [ "$STATUS" = "Built" ]; then break; fi
-        if [ "$STATUS" = "Failed" ]; then exit 1; fi
-        sleep 5
-      done
-    EOT
-  }
+  fulfillment_code_hook { enabled = true }
+  depends_on = [aws_lexv2models_bot_locale.en_us]
 }
+
+resource "aws_lexv2models_intent" "lease_information_intent" {
+  bot_id      = aws_lexv2models_bot.noise_sim_bot.id
+  bot_version = "DRAFT"
+  locale_id   = "en_US"
+  name        = "LeaseInformationIntent"
+
+  sample_utterance { utterance = "lease information" }
+  sample_utterance { utterance = "I need lease information" }
+  sample_utterance { utterance = "tell me about my lease" }
+  sample_utterance { utterance = "lease details" }
+  sample_utterance { utterance = "I have a question about my lease" }
+  sample_utterance { utterance = "leasing" }
+  sample_utterance { utterance = "lease terms" }
+  sample_utterance { utterance = "I want to lease" }
+  sample_utterance { utterance = "lease options" }
+  sample_utterance { utterance = "renew my lease" }
+  sample_utterance { utterance = "when does my lease end" }
+  sample_utterance { utterance = "when is my lease ending" }
+  sample_utterance { utterance = "lease ending" }
+  sample_utterance { utterance = "when is my lease up" }
+  sample_utterance { utterance = "how long is left on my lease" }
+  sample_utterance { utterance = "lease expiration" }
+
+  fulfillment_code_hook { enabled = true }
+  depends_on = [aws_lexv2models_bot_locale.en_us]
+}
+
+# --- Build & Deploy ---
+# The aws_lexv2models_bot_version resource automatically builds the locale
+# via the CreateBotVersion API when the DRAFT locale is in NotBuilt state.
+# No null_resource workaround is needed.
 
 resource "aws_lexv2models_bot_version" "noise_sim_bot_version" {
   bot_id      = aws_lexv2models_bot.noise_sim_bot.id
@@ -146,7 +169,14 @@ resource "aws_lexv2models_bot_version" "noise_sim_bot_version" {
     "en_US" = { source_bot_version = "DRAFT" }
   }
   lifecycle { create_before_destroy = true }
-  depends_on = [null_resource.build_bot_locale]
+  depends_on = [
+    aws_lexv2models_intent.sales_intent,
+    aws_lexv2models_intent.customer_service_intent,
+    aws_lexv2models_intent.parts_department_intent,
+    aws_lexv2models_intent.my_account_intent,
+    aws_lexv2models_intent.maintenance_intent,
+    aws_lexv2models_intent.lease_information_intent,
+  ]
 }
 
 # awscc provider required — aws provider doesn't support Lex V2 bot aliases
